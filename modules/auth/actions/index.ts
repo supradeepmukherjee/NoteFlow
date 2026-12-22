@@ -56,3 +56,15 @@ export async function requireUnauth() {
         redirect("/");
     }
 }
+
+export async function getSessionUser() {
+    const session = await auth.api.getSession({
+        headers: await headers(),
+    });
+
+    if (!session?.user) {
+        return null;
+    }
+
+    return session.user;
+}
