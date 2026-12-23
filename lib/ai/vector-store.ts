@@ -1,13 +1,5 @@
-import { Document } from "@langchain/core/documents";
 import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
 import { Pinecone } from "@pinecone-database/pinecone";
-
-import { getEmbeddingModel } from "./model";
-
-
-const CHUNK_SIZE = 1000;
-const CHUNK_OVERLAP = 150;
-const TOP_K = 4;
 
 export type ChunkMetadata = {
     workspaceId: string;
@@ -17,38 +9,32 @@ export type ChunkMetadata = {
     text: string;
 };
 
-export type RetrievedChunk = {
+export type RetrievedChunk = Omit<ChunkMetadata, "workspaceId"> & {
     id: string;
     score: number;
-    text: string;
-    sourceId: string;
-    sourceTitle: string;
-    chunkIndex: number;
 };
 
-let pineconeClient: Pinecone | null = null;
-
-
-function getPineconeClient() {
-
-
-    if (!pineconeClient) {
-        pineconeClient = new Pinecone({ apiKey: process.env.PINECONE_API_KEY! });
-    }
-
-    return pineconeClient;
-}
+let client: Pinecone | undefined;
 
 export function workspaceNamespace(workspaceId: string) {
+    if (!workspaceId?.trim()) throw new Error("Missing workspaceId");
     return `workspace_${workspaceId}`;
 }
 
-function getWorkspaceIndex(workspaceId: string) {
-    const pc = getPineconeClient();
-    return pc.index<ChunkMetadata>({
-        name: process.env.PINECONE_INDEX!,
-        namespace: workspaceNamespace(workspaceId),
-    });
+function workspaceDocuments(workspaceId: string) {
+    const apiKey = process.env.PINECONE_API_KEY;
+    const name = process.env.PINECONE_INDEX;
+    if (!apiKey || !name) {
+        throw new Error("Set PINECONE_API_KEY and PINECONE_INDEX");
+    }
+    client ??= new Pinecone({ apiKey });
+    return client.index({ name, namespace: workspaceNamespace(workspaceId) }).documents;
+}
+
+// A missing index or invalid schema should still surface as an error.
+function missingNamespace(error: unknown) {
+    return error instanceof Error &&
+        /\bnamespace\b[^\n]{0,200}(?:not found|does not exist)|(?:not found|could not find) namespace\b/i.test(error.message);
 }
 
 export async function upsertSourceChunks(input: {
@@ -57,101 +43,81 @@ export async function upsertSourceChunks(input: {
     sourceTitle: string;
     extractedText: string;
 }) {
-    const docs = [
-        new Document({
-            pageContent: input.extractedText,
-            metadata: {
+    const splitter = new RecursiveCharacterTextSplitter({
+        chunkSize: 1000,
+        chunkOverlap: 150,
+    });
+    const chunks = await splitter.splitText(input.extractedText);
+    if (!chunks.length) throw new Error("No chunks produced from source text");
+
+    const docs = workspaceDocuments(input.workspaceId);
+    const batchSize = 64;
+    for (let start = 0; start < chunks.length; start += batchSize) {
+        await docs.upsert({
+            documents: chunks.slice(start, start + batchSize).map((text, offset) => ({
+                _id: `${input.sourceId}_${start + offset}`,
+                title: input.sourceTitle,
+                chunk_text: text,
                 workspaceId: input.workspaceId,
                 sourceId: input.sourceId,
-                sourceTitle: input.sourceTitle,
-            },
-        }),
-    ];
-
-    const splitter = new RecursiveCharacterTextSplitter({
-        chunkSize: CHUNK_SIZE,
-        chunkOverlap: CHUNK_OVERLAP,
-    });
-    const chunks = await splitter.splitDocuments(docs);
-    if (chunks.length === 0) {
-        throw new Error("No chunks produced from source text");
-    }
-
-    const embeddings = await getEmbeddingModel();
-    const vectors = await embeddings.embedDocuments(chunks.map((chunk) => chunk.pageContent));
-    const index = getWorkspaceIndex(input.workspaceId);
-
-    for (let start = 0; start < chunks.length; start += 100) {
-        const batchChunks = chunks.slice(start, start + 100);
-        const batchVectors = vectors.slice(start, start + 100);
-
-        await index.upsert({
-            records: batchChunks.map((chunk, offset) => {
-                const chunkIndex = start + offset;
-                return {
-                    id: `${input.sourceId}_${chunkIndex}`,
-                    values: batchVectors[offset]!,
-                    metadata: {
-                        workspaceId: input.workspaceId,
-                        sourceId: input.sourceId,
-                        sourceTitle: input.sourceTitle,
-                        chunkIndex,
-                        text: chunk.pageContent,
-                    },
-                };
-            }),
+                chunkIndex: start + offset,
+            })),
         });
     }
 }
 
 export async function deleteSourceVectors(workspaceId: string, sourceId: string) {
-
-
-    const index = getWorkspaceIndex(workspaceId);
-    await index.deleteMany({
-        filter: { sourceId: { $eq: sourceId } },
-    });
+    if (!sourceId?.trim()) throw new Error("Missing sourceId");
+    try {
+        await workspaceDocuments(workspaceId).delete({
+            filter: { sourceId: { $eq: sourceId } },
+        });
+    } catch (error) {
+        if (!missingNamespace(error)) throw error;
+    }
 }
 
 export async function deleteWorkspaceVectors(workspaceId: string) {
-
-
-    const index = getWorkspaceIndex(workspaceId);
-    await index.deleteAll();
+    try {
+        await workspaceDocuments(workspaceId).delete({ deleteAll: true });
+    } catch (error) {
+        if (!missingNamespace(error)) throw error;
+    }
 }
 
 export async function retrieveChunks(input: {
     workspaceId: string;
     sourceIds: string[];
     question: string;
-}) {
-    if (input.sourceIds.length === 0) {
-        return [];
+}): Promise<RetrievedChunk[]> {
+    if (!input.sourceIds.length || !input.question.trim()) return [];
+
+    try {
+        const response = await workspaceDocuments(input.workspaceId).search({
+            topK: 4,
+            scoreBy: [{ type: "embed", fields: ["chunk_text"], query: input.question }],
+            filter: { sourceId: { $in: input.sourceIds } },
+            includeFields: ["chunk_text", "title", "sourceId", "chunkIndex"],
+        });
+
+        const chunks: RetrievedChunk[] = [];
+        for (const match of response.matches) {
+            const row: Record<string, unknown> = { ...match };
+            if (typeof row.chunk_text !== "string" || !row.chunk_text ||
+                typeof row.sourceId !== "string" || typeof row._id !== "string" ||
+                typeof row.chunkIndex !== "number") continue;
+            chunks.push({
+                id: row._id,
+                score: typeof row._score === "number" ? row._score : 0,
+                text: row.chunk_text,
+                sourceId: row.sourceId,
+                sourceTitle: typeof row.title === "string" ? row.title : "",
+                chunkIndex: row.chunkIndex,
+            });
+        }
+        return chunks;
+    } catch (error) {
+        if (missingNamespace(error)) return [];
+        throw error;
     }
-
-    const embeddings = await getEmbeddingModel();
-    const queryVector = await embeddings.embedQuery(input.question);
-    const index = getWorkspaceIndex(input.workspaceId);
-
-    const response = await index.query({
-        vector: queryVector,
-        topK: TOP_K,
-        includeMetadata: true,
-        includeValues: false,
-        filter: {
-            workspaceId: { $eq: input.workspaceId },
-            sourceId: { $in: input.sourceIds },
-        },
-    });
-
-    return (response.matches ?? [])
-        .filter((match) => match.metadata?.text)
-        .map((match) => ({
-            id: match.id,
-            score: match.score ?? 0,
-            text: String(match.metadata!.text),
-            sourceId: String(match.metadata!.sourceId),
-            sourceTitle: String(match.metadata!.sourceTitle),
-            chunkIndex: Number(match.metadata!.chunkIndex),
-        })) satisfies RetrievedChunk[];
 }

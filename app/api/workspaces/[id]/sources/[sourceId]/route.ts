@@ -4,6 +4,7 @@ import { getOwnedWorkspace } from "@/modules/workspaces/actions";
 import { getSessionUser } from "@/modules/auth/actions";
 import { notFoundResponse, unauthorizedResponse } from "../../route";
 import prisma from "@/lib/db";
+import { deleteSourceVectors } from "@/lib/ai/vector-store";
 
 
 type RouteContext = {
@@ -31,7 +32,7 @@ export async function DELETE(request: Request, context: RouteContext) {
         return notFoundResponse();
     }
 
-    // TODO: Deletsource vectors 
+    await deleteSourceVectors(workspaceId, sourceId);
     await prisma.source.delete({
         where: { id: sourceId, workspaceId },
     });
