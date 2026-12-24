@@ -89,8 +89,6 @@ export async function createAndIndexSource(input: {
         select: sourceSelect,
     });
 
-
-
     try {
         await indexSource(source.id);
     } catch {
