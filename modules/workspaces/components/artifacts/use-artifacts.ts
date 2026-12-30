@@ -21,24 +21,22 @@ export function useArtifacts({ workspaceId, sourceIds }: UseArtifactsOptions) {
     const [viewerOpen, setViewerOpen] = useState(false);
     const requestIdRef = useRef(0);
 
-    const loadArtifacts = useCallback(async () => {
-        const response = await fetch(`/api/workspaces/${workspaceId}/artifacts`);
-        if (!response.ok) {
-            toast.error("Could not load artifacts");
-            return;
-        }
+    const loadArtifacts = useCallback(() => {
+        return fetch(`/api/workspaces/${workspaceId}/artifacts`).then(async (response) => {
+            if (!response.ok) {
+                toast.error("Could not load artifacts");
+                return;
+            }
 
-        setArtifacts(await response.json());
+            setArtifacts(await response.json());
+        });
     }, [workspaceId]);
 
     useEffect(() => {
-        requestIdRef.current += 1;
-        setSelectedArtifactId(null);
-        setGeneratingType(null);
-        setGeneratingStatus(null);
-        setViewerOpen(false);
-        setLoading(true);
         loadArtifacts().finally(() => setLoading(false));
+        return () => {
+            requestIdRef.current += 1;
+        };
     }, [loadArtifacts]);
 
     const selectedArtifact =

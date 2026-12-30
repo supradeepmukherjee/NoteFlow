@@ -1,7 +1,7 @@
 "use client";
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -67,22 +67,23 @@ export default function Dashboard({ userName }: DashboardProps) {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
 
-    async function loadWorkspaces() {
-        const response = await fetch("/api/workspaces");
-        if (response.status === 401) {
-            router.push("/login");
-            return;
-        }
-        if (!response.ok) {
-            toast.error("Could not load workspaces");
-            return;
-        }
-        setWorkspaces(await response.json());
-    }
+    const loadWorkspaces = useCallback(() => {
+        return fetch("/api/workspaces").then(async (response) => {
+            if (response.status === 401) {
+                router.push("/login");
+                return;
+            }
+            if (!response.ok) {
+                toast.error("Could not load workspaces");
+                return;
+            }
+            setWorkspaces(await response.json());
+        });
+    }, [router]);
 
     useEffect(() => {
         loadWorkspaces().finally(() => setLoading(false));
-    }, []);
+    }, [loadWorkspaces]);
 
     async function createWorkspace(event: React.FormEvent) {
         event.preventDefault();

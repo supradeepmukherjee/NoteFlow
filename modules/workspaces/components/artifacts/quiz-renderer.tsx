@@ -27,7 +27,7 @@ type QuizRendererProps = {
 const OPTION_LABELS = ["A", "B", "C", "D"] as const;
 
 export default function QuizRenderer({ artifact, onOpenSource }: QuizRendererProps) {
-    const questions = artifact.content.questions ?? [];
+    const questions = useMemo(() => artifact.content.questions ?? [], [artifact.content.questions]);
     const [index, setIndex] = useState(0);
     const [answers, setAnswers] = useState<Array<number | null>>(() => questions.map(() => null));
     const [revealed, setRevealed] = useState<boolean[]>(() => questions.map(() => false));

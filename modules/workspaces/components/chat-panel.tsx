@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { MessageSquareIcon, SentIcon } from "@hugeicons/core-free-icons";
@@ -65,20 +65,21 @@ export default function ChatPanel({
     const [sending, setSending] = useState(false);
     const [streamStatus, setStreamStatus] = useState<string | null>(null);
 
-    async function loadMessages() {
-        const response = await fetch(`/api/workspaces/${workspaceId}/chat`);
-        if (!response.ok) {
-            toast.error("Could not load chat");
-            return;
-        }
+    const loadMessages = useCallback(() => {
+        return fetch(`/api/workspaces/${workspaceId}/chat`).then(async (response) => {
+            if (!response.ok) {
+                toast.error("Could not load chat");
+                return;
+            }
 
-        const data = (await response.json()) as { messages: ChatMessageItem[] };
-        setMessages(data.messages);
-    }
+            const data = (await response.json()) as { messages: ChatMessageItem[] };
+            setMessages(data.messages);
+        });
+    }, [workspaceId]);
 
     useEffect(() => {
         loadMessages().finally(() => setLoading(false));
-    }, [workspaceId]);
+    }, [loadMessages]);
 
     async function sendQuestion() {
         const nextQuestion = question.trim();

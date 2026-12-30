@@ -60,14 +60,6 @@ export async function assertWorkspaceSourceCapacity(workspaceId: string, additio
     }
 }
 
-async function markSourceFailed(sourceId: string, message: string) {
-    return prisma.source.update({
-        where: { id: sourceId },
-        data: { status: "FAILED", errorMessage: message },
-        select: sourceSelect,
-    });
-}
-
 export async function createAndIndexSource(input: {
     workspaceId: string;
     title: string;

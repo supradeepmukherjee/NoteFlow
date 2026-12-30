@@ -237,6 +237,7 @@ export default function SourcePanel({
             </div>
 
             <AddSourceDialog
+                key={`${addOpen}-${addTab}`}
                 open={addOpen}
                 saving={saving}
                 remainingSlots={remainingSlots}

@@ -2,7 +2,7 @@
 
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -33,19 +33,20 @@ export default function WorkspaceView({
     const [saving, setSaving] = useState(false);
     const [addOpen, setAddOpen] = useState(false);
 
-    async function loadSources() {
-        const response = await fetch(`/api/workspaces/${workspaceId}/sources`);
-        if (!response.ok) {
-            toast.error("Could not load sources");
-            return;
-        }
+    const loadSources = useCallback(() => {
+        return fetch(`/api/workspaces/${workspaceId}/sources`).then(async (response) => {
+            if (!response.ok) {
+                toast.error("Could not load sources");
+                return;
+            }
 
-        setSources(await response.json());
-    }
+            setSources(await response.json());
+        });
+    }, [workspaceId]);
 
     useEffect(() => {
         loadSources().finally(() => setLoading(false));
-    }, [workspaceId]);
+    }, [loadSources]);
 
     async function createTextSource(title: string, text: string) {
         setSaving(true);

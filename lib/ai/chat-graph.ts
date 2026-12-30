@@ -52,7 +52,7 @@ async function answerQuestionNode(state: ChatGraphStateType) {
     };
 }
 
-function noContextNode(_state: ChatGraphStateType) {
+function noContextNode() {
     const result = createNoContextResult();
     return {
         answer: result.answer,

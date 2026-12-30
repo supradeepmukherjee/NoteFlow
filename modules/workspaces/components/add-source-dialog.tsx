@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -91,12 +91,6 @@ export default function AddSourceDialog({
     const [websiteTitle, setWebsiteTitle] = useState("");
     const fileInputRef = useRef<HTMLInputElement>(null);
     const dragDepth = useRef(0);
-
-    useEffect(() => {
-        if (open) {
-            setTab(defaultTab);
-        }
-    }, [open, defaultTab]);
 
     function resetForms() {
         setTitle("");
