@@ -37,5 +37,5 @@ export async function DELETE(request: Request, context: RouteContext) {
         where: { id: sourceId, workspaceId },
     });
 
-    return NextResponse.json(null, { status: 204 });
+    return new NextResponse(null, { status: 204 });
 }
