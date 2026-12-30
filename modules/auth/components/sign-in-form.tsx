@@ -1,3 +1,6 @@
+"use client";
+
+import { useActionState } from "react";
 import Link from "next/link";
 import { signIn } from "@/modules/auth/actions";
 import { Button } from "@/components/ui/button";
@@ -12,14 +15,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 
 export function SignInForm() {
-    async function handleSignIn(formData: FormData) {
-        "use server";
-
-        await signIn(
-            String(formData.get("email")),
-            String(formData.get("password")),
-        );
-    }
+    const [error, submit, pending] = useActionState(signIn, null);
 
     return (
         <Card className="w-full max-w-sm">
@@ -28,7 +24,7 @@ export function SignInForm() {
                 <CardDescription>Use your email and password to continue.</CardDescription>
             </CardHeader>
             <CardContent>
-                <form action={handleSignIn}>
+                <form action={submit}>
                     <FieldGroup>
                         <Field>
                             <FieldLabel htmlFor="email">Email</FieldLabel>
@@ -42,10 +38,11 @@ export function SignInForm() {
                         </Field>
                         <Field>
                             <FieldLabel htmlFor="password">Password</FieldLabel>
-                            <Input id="password" name="password" type="password" required />
+                            <Input id="password" name="password" type="password" autoComplete="current-password" required />
                         </Field>
                         <Field>
-                            <Button type="submit" className="w-full">
+                            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+                            <Button disabled={pending} type="submit" className="w-full">
                                 Sign in
                             </Button>
                         </Field>

@@ -1,3 +1,4 @@
+import { checkRequestLimit } from "@/lib/request-limit";
 import { NextResponse } from "next/server";
 
 import { indexSource } from "@/lib/ai/index-source";
@@ -21,8 +22,11 @@ export async function POST(request: Request, context: RouteContext) {
 
     const workspace = await getOwnedWorkspace(workspaceId, user.id);
     if (!workspace) {
-        return unauthorizedResponse();
+        return notFoundResponse();
     }
+
+    const limited = checkRequestLimit(user.id, "sources/[sourceId]/retry");
+    if (limited) return limited;
 
     const source = await prisma.source.findFirst({
         where: { id: sourceId, workspaceId },

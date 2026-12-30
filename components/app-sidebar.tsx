@@ -6,7 +6,6 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import {
     BookOpen02Icon,
     FolderKanbanIcon,
-    Home01Icon,
     Layers01Icon,
     MessageSquareIcon,
     SparklesIcon,
@@ -27,7 +26,6 @@ import {
 } from "@/components/ui/sidebar"
 
 const mainNav = [
-    { href: "/", label: "Home", icon: Home01Icon },
     { href: "/dashboard", label: "Workspaces", icon: FolderKanbanIcon },
 ] as const
 
@@ -66,7 +64,7 @@ export default function AppSidebar() {
                             {mainNav.map(({ href, label, icon }) => (
                                 <SidebarMenuItem key={href}>
                                     <SidebarMenuButton
-                                        isActive={pathname === href || (href !== "/" && pathname.startsWith(href))}
+                                        isActive={pathname === href || pathname.startsWith("/workspaces/")}
                                         tooltip={label}
                                         render={<Link href={href} />}
                                     >

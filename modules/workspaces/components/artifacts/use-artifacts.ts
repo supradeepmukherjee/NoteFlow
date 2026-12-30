@@ -29,7 +29,7 @@ export function useArtifacts({ workspaceId, sourceIds }: UseArtifactsOptions) {
             }
 
             setArtifacts(await response.json());
-        });
+        }).catch(() => { toast.error("Could not load artifacts"); });
     }, [workspaceId]);
 
     useEffect(() => {
@@ -66,92 +66,96 @@ export function useArtifacts({ workspaceId, sourceIds }: UseArtifactsOptions) {
         setGeneratingType(type);
         setGeneratingStatus("Starting...");
 
-        const response = await fetch(`/api/workspaces/${workspaceId}/artifacts`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                type,
-                sourceIds,
-            }),
-        });
+        try {
+            const response = await fetch(`/api/workspaces/${workspaceId}/artifacts`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    type,
+                    sourceIds,
+                }),
+            });
 
-        if (!response.ok || !response.body) {
-            const data = (await response.json().catch(() => null)) as { error?: string } | null;
-            if (requestId === requestIdRef.current) {
-                toast.error(data?.error ?? "Could not generate artifact");
-                setGeneratingType(null);
-                setGeneratingStatus(null);
-            }
-            return;
-        }
-
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        let receivedDone = false;
-
-        while (true) {
-            const { done, value } = await reader.read();
-            if (done) {
-                break;
-            }
-
-            if (requestId !== requestIdRef.current) {
-                await reader.cancel().catch(() => undefined);
+            if (!response.ok || !response.body) {
+                const data = (await response.json().catch(() => null)) as { error?: string } | null;
+                if (requestId === requestIdRef.current) {
+                    toast.error(data?.error ?? "Could not generate artifact");
+                }
                 return;
             }
 
-            buffer += decoder.decode(value, { stream: true });
-            const events = buffer.split("\n\n");
-            buffer = events.pop() ?? "";
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = "";
+            let receivedDone = false;
 
-            for (const rawEvent of events) {
-                const line = rawEvent.replace(/^data: /, "").trim();
-                if (!line) {
-                    continue;
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) {
+                    break;
                 }
 
-                let event: ArtifactStreamEvent;
-                try {
-                    event = JSON.parse(line) as ArtifactStreamEvent;
-                } catch {
-                    continue;
+                if (requestId !== requestIdRef.current) {
+                    await reader.cancel().catch(() => undefined);
+                    return;
                 }
 
-                if (event.type === "status") {
-                    setGeneratingStatus(event.label);
-                }
+                buffer += decoder.decode(value, { stream: true });
+                const events = buffer.split("\n\n");
+                buffer = events.pop() ?? "";
 
-                if (event.type === "error") {
-                    toast.error(event.message);
-                }
+                for (const rawEvent of events) {
+                    const line = rawEvent.replace(/^data: /, "").trim();
+                    if (!line) {
+                        continue;
+                    }
 
-                if (event.type === "done") {
-                    receivedDone = true;
-                    setArtifacts((current) => [
-                        event.artifact,
-                        ...current.filter((artifact) => artifact.id !== event.artifact.id),
-                    ]);
-                    setSelectedArtifactId(event.artifact.id);
-                    setViewerOpen(true);
+                    let event: ArtifactStreamEvent;
+                    try {
+                        event = JSON.parse(line) as ArtifactStreamEvent;
+                    } catch {
+                        continue;
+                    }
 
-                    if (event.artifact.status === "FAILED") {
-                        toast.error(event.artifact.errorMessage ?? "Could not generate artifact");
+                    if (event.type === "status") {
+                        setGeneratingStatus(event.label);
+                    }
+
+                    if (event.type === "error") {
+                        toast.error(event.message);
+                    }
+
+                    if (event.type === "done") {
+                        receivedDone = true;
+                        setArtifacts((current) => [
+                            event.artifact,
+                            ...current.filter((artifact) => artifact.id !== event.artifact.id),
+                        ]);
+                        setSelectedArtifactId(event.artifact.id);
+                        setViewerOpen(true);
+
+                        if (event.artifact.status === "FAILED") {
+                            toast.error(event.artifact.errorMessage ?? "Could not generate artifact");
+                        }
                     }
                 }
             }
-        }
 
-        if (requestId !== requestIdRef.current) {
-            return;
-        }
+            if (requestId !== requestIdRef.current) {
+                return;
+            }
 
-        if (!receivedDone) {
-            toast.error("Could not generate artifact");
+            if (!receivedDone) {
+                toast.error("Could not generate artifact");
+            }
+        } catch {
+            if (requestId === requestIdRef.current) toast.error("Artifact generation interrupted. Try again.");
+        } finally {
+            if (requestId === requestIdRef.current) {
+                setGeneratingType(null);
+                setGeneratingStatus(null);
+            }
         }
-
-        setGeneratingType(null);
-        setGeneratingStatus(null);
     }
 
     async function remove(artifactId: string) {
@@ -159,10 +163,10 @@ export function useArtifacts({ workspaceId, sourceIds }: UseArtifactsOptions) {
         const response = await fetch(
             `/api/workspaces/${workspaceId}/artifacts/${artifactId}`,
             { method: "DELETE" },
-        );
+        ).catch(() => null);
         setDeletingId(null);
 
-        if (!response.ok) {
+        if (!response?.ok) {
             toast.error("Could not delete artifact");
             return;
         }

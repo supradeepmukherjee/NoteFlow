@@ -6,7 +6,7 @@ import FailedRenderer from "./failed-renderer"
 import FlashcardsRenderer from "./flashcards-renderer";
 import GlossaryRenderer from "./glossary-renderer";
 import QuizRenderer from "./quiz-renderer";
-import StudyGuideRenderer from "./study-guid-renderer";
+import StudyGuideRenderer from "./study-guide-renderer";
 import SummaryRenderer from "./summary-renderer";
 
 type ArtifactRendererProps = {

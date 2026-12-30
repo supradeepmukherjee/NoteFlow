@@ -1,3 +1,4 @@
+import { checkRequestLimit } from "@/lib/request-limit";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -29,6 +30,9 @@ export async function POST(request: Request, context: RouteContext) {
     if (!workspace) {
         return notFoundResponse();
     }
+
+    const limited = checkRequestLimit(user.id, "sources/website");
+    if (limited) return limited;
 
     let body: unknown;
     try {

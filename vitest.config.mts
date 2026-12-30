@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url"
-import { defineConfig } from "vitest/config"
+import { configDefaults, defineConfig } from "vitest/config"
 
 export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL(".", import.meta.url)) } },
-  test: { mockReset: true, unstubEnvs: true },
+  test: { exclude: [...configDefaults.exclude, "e2e/**"], mockReset: true, unstubEnvs: true },
 })

@@ -70,7 +70,7 @@ export default function Dashboard({ userName }: DashboardProps) {
     const loadWorkspaces = useCallback(() => {
         return fetch("/api/workspaces").then(async (response) => {
             if (response.status === 401) {
-                router.push("/login");
+                router.push("/auth/sign-in");
                 return;
             }
             if (!response.ok) {
@@ -78,7 +78,7 @@ export default function Dashboard({ userName }: DashboardProps) {
                 return;
             }
             setWorkspaces(await response.json());
-        });
+        }).catch(() => { toast.error("Could not load workspaces"); });
     }, [router]);
 
     useEffect(() => {
@@ -97,11 +97,15 @@ export default function Dashboard({ userName }: DashboardProps) {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ title }),
-        });
+        }).catch(() => null);
         setSaving(false);
+        if (!response) {
+            toast.error("Connection lost. Try again.");
+            return;
+        }
 
         if (!response.ok) {
-            const data = (await response.json()) as { error?: string };
+            const data = (await response.json().catch(() => ({}))) as { error?: string };
             toast.error(data.error ?? "Could not create workspace");
             return;
         }
@@ -122,11 +126,15 @@ export default function Dashboard({ userName }: DashboardProps) {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ title }),
-        });
+        }).catch(() => null);
         setSaving(false);
+        if (!response) {
+            toast.error("Connection lost. Try again.");
+            return;
+        }
 
         if (!response.ok) {
-            const data = (await response.json()) as { error?: string };
+            const data = (await response.json().catch(() => ({}))) as { error?: string };
             toast.error(data.error ?? "Could not rename workspace");
             return;
         }
@@ -142,8 +150,12 @@ export default function Dashboard({ userName }: DashboardProps) {
         }
 
         setSaving(true);
-        const response = await fetch(`/api/workspaces/${id}`, { method: "DELETE" });
+        const response = await fetch(`/api/workspaces/${id}`, { method: "DELETE" }).catch(() => null);
         setSaving(false);
+        if (!response) {
+            toast.error("Connection lost. Try again.");
+            return;
+        }
 
         if (!response.ok) {
             toast.error("Could not delete workspace");

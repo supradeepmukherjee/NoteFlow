@@ -1,36 +1,39 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# NoteFlow
 
-## Getting Started
+NoteFlow turns files, pasted text and web pages into searchable workspaces. Ask questions with citations or generate summaries, flashcards, quizzes, glossaries and study guides.
 
-First, run the development server:
+## Local setup
 
-```bash
+Use Node.js 22.12+ or Node.js 24, npm and a PostgreSQL database.
+
+1. Copy `.env.example` to `.env`. Set `DATABASE_URL` to your development database and `BETTER_AUTH_URL` to the browser origin. Generate a unique `BETTER_AUTH_SECRET` with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
+2. Set the OpenAI key and chat model for chat and study materials. Set the Pinecone key and index for retrieval. Use a document index with integrated embedding search on `chunk_text`, filterable `sourceId`, and fields for `title`, `workspaceId` and numeric `chunkIndex`. Firecrawl is required for web imports.
+3. Run the following commands from the project root. The install script generates the Prisma client.
+
+```sh
+npm ci
+npx prisma migrate deploy --config prisma7.config.ts
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [NoteFlow](http://localhost:3000) and register. After changing the Prisma schema, run `npm run postinstall` to regenerate the client.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Verification
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```sh
+npm run lint
+npm test
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
 
-## Learn More
+Playwright launches a production server on 127.0.0.1 port 3197. To use installed Chrome instead of downloading Chromium, set `PLAYWRIGHT_CHANNEL=chrome`. The browser suite covers anonymous navigation and form validation. API tests mock the database and external services.
 
-To learn more about Next.js, take a look at the following resources:
+For a live check, use a test account and a separate database and Pinecone index. Create a workspace, add a text source and wait for it to be ready. Ask a question, open a citation and generate a quiz. Repeat on a narrow screen using the Sources, Chat and Artifacts buttons. Verify that another account cannot open the workspace. Live AI and web imports may incur charges.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Deployment
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Set the production HTTPS origin in `BETTER_AUTH_URL` and supply secrets through the hosting environment. Keep the Prisma CLI available during installation. Run migrations once per release, build with `npm run build` and serve with `npm start`. Use a Node.js host that supports streamed responses.
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Each workspace accepts five sources. Uploads support TXT, Markdown, PDF and DOCX up to 5 MiB each. Enforce a request body limit at the gateway for chunked uploads. Allow multipart overhead for five files. Chat, retrieval, artifact generation and source processing each have a per-user limit of 30 requests per operation per minute per process. Use a shared rate limiter across replicas.

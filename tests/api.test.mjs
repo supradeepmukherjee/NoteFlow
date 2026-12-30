@@ -274,3 +274,13 @@ test("missing AI configuration prevents generation", async () => {
   expect((await call(artifacts.POST, query)).status).toBe(500)
   expect(mocks.generate).not.toHaveBeenCalled()
 })
+
+test("oversized uploads are rejected before parsing multipart data", async () => {
+  const request = new Request("https://example.test", {
+    method: "POST",
+    headers: { "Content-Length": String(26 * 1024 * 1024) },
+  })
+  const parse = vi.spyOn(request, "formData")
+  expect((await upload.POST(request, context)).status).toBe(413)
+  expect(parse).not.toHaveBeenCalled()
+})

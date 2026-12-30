@@ -39,7 +39,7 @@ import MarkdownContent from "@/components/markdown-content";
 import type { ChatStreamEvent } from "@/lib/chat-stream-types";
 import type { ChatMessageItem } from "@/lib/chat-types";
 
-import ChatCitationChip from "./chat-citiation";
+import ChatCitationChip from "./chat-citation";
 import type { Source } from "./source-panel";
 
 type ChatPanelProps = {
@@ -74,7 +74,7 @@ export default function ChatPanel({
 
             const data = (await response.json()) as { messages: ChatMessageItem[] };
             setMessages(data.messages);
-        });
+        }).catch(() => { toast.error("Could not load messages"); });
     }, [workspaceId]);
 
     useEffect(() => {
@@ -94,108 +94,113 @@ export default function ChatPanel({
         setQuestion("");
         setSending(true);
 
-        const response = await fetch(`/api/workspaces/${workspaceId}/chat`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                question: nextQuestion,
-                sourceIds,
-            }),
-        });
+        try {
+            const response = await fetch(`/api/workspaces/${workspaceId}/chat`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    question: nextQuestion,
+                    sourceIds,
+                }),
+            });
 
-        if (!response.ok || !response.body) {
-            const data = (await response.json().catch(() => null)) as { error?: string } | null;
-            toast.error(data?.error ?? "Could not send question");
-            setQuestion(nextQuestion);
+            if (!response.ok || !response.body) {
+                const data = (await response.json().catch(() => null)) as { error?: string } | null;
+                toast.error(data?.error ?? "Could not send question");
+                setQuestion(nextQuestion);
+                return;
+            }
+
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = "";
+            let streamingContent = "";
+
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) {
+                    break;
+                }
+
+                buffer += decoder.decode(value, { stream: true });
+                const events = buffer.split("\n\n");
+                buffer = events.pop() ?? "";
+
+                for (const rawEvent of events) {
+                    const line = rawEvent.replace(/^data: /, "").trim();
+                    if (!line) {
+                        continue;
+                    }
+
+                    const event = JSON.parse(line) as ChatStreamEvent;
+
+                    if (event.type === "user") {
+                        setMessages((current) => [...current, event.message]);
+                    }
+
+                    if (event.type === "status") {
+                        setStreamStatus(event.label);
+                        setMessages((current) => {
+                            if (current.some((message) => message.id === STREAMING_ID)) {
+                                return current;
+                            }
+
+                            return [
+                                ...current,
+                                {
+                                    id: STREAMING_ID,
+                                    role: "ASSISTANT",
+                                    content: "",
+                                    citations: null,
+                                    createdAt: new Date().toISOString(),
+                                },
+                            ];
+                        });
+                    }
+
+                    if (event.type === "token") {
+                        streamingContent += event.value;
+                        const content = streamingContent;
+                        setMessages((current) => {
+                            const withoutDraft = current.filter((message) => message.id !== STREAMING_ID);
+                            return [
+                                ...withoutDraft,
+                                {
+                                    id: STREAMING_ID,
+                                    role: "ASSISTANT",
+                                    content,
+                                    citations: null,
+                                    createdAt: new Date().toISOString(),
+                                },
+                            ];
+                        });
+                    }
+
+                    if (event.type === "done") {
+                        setStreamStatus(null);
+                        setMessages((current) => {
+                            const withoutDraft = current.filter(
+                                (message) =>
+                                    message.id !== STREAMING_ID && message.id !== event.userMessage.id,
+                            );
+                            return [...withoutDraft, event.userMessage, event.assistantMessage];
+                        });
+                    }
+
+                    if (event.type === "error") {
+                        setStreamStatus(null);
+                        setMessages((current) => current.filter((message) => message.id !== STREAMING_ID));
+                        toast.error(event.message);
+                    }
+                }
+            }
+        } catch {
+            setMessages(current => current.filter(message => message.id !== STREAMING_ID));
+            setQuestion(current => current || nextQuestion);
+            toast.error("Chat interrupted. Check your connection and try again.");
+        } finally {
             setSending(false);
-            return;
         }
-
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        let streamingContent = "";
-
-        while (true) {
-            const { done, value } = await reader.read();
-            if (done) {
-                break;
-            }
-
-            buffer += decoder.decode(value, { stream: true });
-            const events = buffer.split("\n\n");
-            buffer = events.pop() ?? "";
-
-            for (const rawEvent of events) {
-                const line = rawEvent.replace(/^data: /, "").trim();
-                if (!line) {
-                    continue;
-                }
-
-                const event = JSON.parse(line) as ChatStreamEvent;
-
-                if (event.type === "user") {
-                    setMessages((current) => [...current, event.message]);
-                }
-
-                if (event.type === "status") {
-                    setStreamStatus(event.label);
-                    setMessages((current) => {
-                        if (current.some((message) => message.id === STREAMING_ID)) {
-                            return current;
-                        }
-
-                        return [
-                            ...current,
-                            {
-                                id: STREAMING_ID,
-                                role: "ASSISTANT",
-                                content: "",
-                                citations: null,
-                                createdAt: new Date().toISOString(),
-                            },
-                        ];
-                    });
-                }
-
-                if (event.type === "token") {
-                    streamingContent += event.value;
-                    const content = streamingContent;
-                    setMessages((current) => {
-                        const withoutDraft = current.filter((message) => message.id !== STREAMING_ID);
-                        return [
-                            ...withoutDraft,
-                            {
-                                id: STREAMING_ID,
-                                role: "ASSISTANT",
-                                content,
-                                citations: null,
-                                createdAt: new Date().toISOString(),
-                            },
-                        ];
-                    });
-                }
-
-                if (event.type === "done") {
-                    setStreamStatus(null);
-                    setMessages((current) => {
-                        const withoutDraft = current.filter(
-                            (message) =>
-                                message.id !== STREAMING_ID && message.id !== event.userMessage.id,
-                        );
-                        return [...withoutDraft, event.userMessage, event.assistantMessage];
-                    });
-                }
-
-                if (event.type === "error") {
-                    setStreamStatus(null);
-                    setMessages((current) => current.filter((message) => message.id !== STREAMING_ID));
-                    toast.error(event.message);
-                }
-            }
-        }
-
-        setSending(false);
     }
 
     const canSend = sourceIds.length > 0 && question.trim().length > 0 && !sending;

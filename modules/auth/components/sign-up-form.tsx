@@ -1,3 +1,6 @@
+"use client";
+
+import { useActionState } from "react";
 import Link from "next/link";
 import { signUp } from "@/modules/auth/actions";
 import { Button } from "@/components/ui/button";
@@ -12,15 +15,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 
 export function SignUpForm() {
-    async function handleSignUp(formData: FormData) {
-        "use server";
-
-        await signUp(
-            String(formData.get("name")),
-            String(formData.get("email")),
-            String(formData.get("password")),
-        );
-    }
+    const [error, submit, pending] = useActionState(signUp, null);
 
     return (
         <Card className="w-full max-w-sm">
@@ -29,7 +24,7 @@ export function SignUpForm() {
                 <CardDescription>Sign up with your name, email, and password.</CardDescription>
             </CardHeader>
             <CardContent>
-                <form action={handleSignUp}>
+                <form action={submit}>
                     <FieldGroup>
                         <Field>
                             <FieldLabel htmlFor="name">Name</FieldLabel>
@@ -47,10 +42,11 @@ export function SignUpForm() {
                         </Field>
                         <Field>
                             <FieldLabel htmlFor="password">Password</FieldLabel>
-                            <Input id="password" name="password" type="password" required />
+                            <Input id="password" name="password" type="password" autoComplete="new-password" minLength={8} required />
                         </Field>
                         <Field>
-                            <Button type="submit" className="w-full">
+                            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+                            <Button disabled={pending} type="submit" className="w-full">
                                 Sign up
                             </Button>
                         </Field>

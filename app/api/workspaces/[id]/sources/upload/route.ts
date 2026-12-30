@@ -1,3 +1,4 @@
+import { checkRequestLimit } from "@/lib/request-limit";
 import { NextResponse } from "next/server";
 
 import { SourceExtractionError, extractFileSource } from "@/lib/sources/extract-file";
@@ -12,7 +13,7 @@ import { getSessionUser } from "@/modules/auth/actions";
 import { unauthorizedResponse } from "../../route";
 import { getOwnedWorkspace } from "@/modules/workspaces/actions";
 import { notFoundResponse } from "../../route";
-import { MAX_SOURCES_PER_WORKSPACE } from "@/lib/limit";
+import { MAX_SOURCES_PER_WORKSPACE, MAX_UPLOAD_BYTES } from "@/lib/limit";
 
 type RouteContext = {
     params: Promise<{ id: string }>;
@@ -28,6 +29,15 @@ export async function POST(request: Request, context: RouteContext) {
     const workspace = await getOwnedWorkspace(workspaceId, user.id);
     if (!workspace) {
         return notFoundResponse();
+    }
+
+    const limited = checkRequestLimit(user.id, "sources/upload");
+    if (limited) return limited;
+
+    // Allow multipart boundaries and headers in addition to five full files.
+    const maxBody = MAX_SOURCES_PER_WORKSPACE * MAX_UPLOAD_BYTES + 64 * 1024;
+    if (Number(request.headers.get("content-length")) > maxBody) {
+        return NextResponse.json({ error: "Upload too large" }, { status: 413 });
     }
 
     let formData: FormData;
